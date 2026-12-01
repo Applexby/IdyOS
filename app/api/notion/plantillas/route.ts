@@ -91,35 +91,40 @@ export async function GET(req: NextRequest) {
 
   if (refresh) invalidar('plantillas');
 
+  // Notion a veces responde 429/5xx (muchas consultas a la vez): se reintenta y,
+  // si sigue fallando, se lanza el error (nunca se guarda una lista vacía en caché)
+  const pedir = async (url: string, init: RequestInit = {}) => {
+    for (let intento = 0; intento < 3; intento++) {
+      const r = await fetch(url, { ...init, headers: H(), cache: 'no-store' });
+      if (r.ok) return r.json();
+      if (r.status !== 429 && r.status < 500) throw new Error(`Notion respondió ${r.status}`);
+      await new Promise(res => setTimeout(res, 600 * (intento + 1)));
+    }
+    throw new Error('Notion no respondió (plantillas)');
+  };
+
   try {
     const result = await conCache(['plantillas'], 'todas', async () => {
     // 1) BD estructurada
-    const resBD = await fetch(`https://api.notion.com/v1/databases/${DB_PLANTILLAS}/query`, {
+    const dataBD = await pedir(`https://api.notion.com/v1/databases/${DB_PLANTILLAS}/query`, {
       method: 'POST',
-      headers: H(),
       body: JSON.stringify({ page_size: 100, sorts: [{ property: 'Categoría', direction: 'ascending' }] }),
     });
-    const dataBD = resBD.ok ? await resBD.json() : { results: [] };
     const plantillasBD = (dataBD.results || [])
       .map(parsePlantilla)
       .filter((p: any) => p.activo && p.cuerpo);
 
     // 2) Respuestas rápidas WA
-    const resWA = await fetch(`https://api.notion.com/v1/blocks/${PAGE_WA}/children?page_size=100`, {
-      headers: H(),
-    });
-    const dataWA = resWA.ok ? await resWA.json() : { results: [] };
+    const dataWA = await pedir(`https://api.notion.com/v1/blocks/${PAGE_WA}/children?page_size=100`).catch(() => ({ results: [] }));
     const plantillasWA = parseBloques(dataWA.results || [], 'wa');
 
     // 3) Respuestas rápidas Messenger
-    const resMSG = await fetch(`https://api.notion.com/v1/blocks/${PAGE_MESSENGER}/children?page_size=100`, {
-      headers: H(),
-    });
-    const dataMSG = resMSG.ok ? await resMSG.json() : { results: [] };
+    const dataMSG = await pedir(`https://api.notion.com/v1/blocks/${PAGE_MESSENGER}/children?page_size=100`).catch(() => ({ results: [] }));
     const plantillasMSG = parseBloques(dataMSG.results || [], 'messenger');
 
     // Juntar todo
     const todas = [...plantillasBD, ...plantillasWA, ...plantillasMSG];
+    if (!todas.length) throw new Error('Notion devolvió 0 plantillas');
 
     // Agrupar por categoría
     const porCategoria: Record<string, any[]> = {};

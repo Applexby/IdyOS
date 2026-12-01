@@ -160,8 +160,25 @@ export default function MensajesContent() {
   // Plantillas del sistema (Notion)
   useEffect(() => {
     // Primero la copia guardada (instantáneo) y luego la versión al día de Notion
-    fetch('/api/notion/plantillas').then(r => r.json()).then(d => d.plantillas && setPlantillas(d.plantillas)).catch(() => {});
-    fetch('/api/notion/plantillas?refresh=true').then(r => r.json()).then(d => d.plantillas && setPlantillas(d.plantillas)).catch(() => {});
+    // Copia local al instante; nunca se reemplaza una lista con plantillas por una
+    // vacía (si Notion falla un momento, se reintenta en unos segundos)
+    const CLAVE = 'idyos:plantillas';
+    try { const c = JSON.parse(localStorage.getItem(CLAVE) || '[]'); if (Array.isArray(c) && c.length) setPlantillas(c); } catch { /* sin copia */ }
+    let vivo = true, intentos = 0;
+    const aplicar = (d: any) => {
+      if (!vivo || !Array.isArray(d?.plantillas) || !d.plantillas.length) return false;
+      setPlantillas(d.plantillas);
+      try { localStorage.setItem(CLAVE, JSON.stringify(d.plantillas)); } catch { /* lleno */ }
+      return true;
+    };
+    const cargar = (fresco: boolean) => fetch(`/api/notion/plantillas${fresco ? '?refresh=true' : ''}`).then(r => r.json()).then(aplicar).catch(() => false);
+    cargar(false);
+    const reintentar = async () => {
+      const ok = await cargar(true);
+      if (!ok && vivo && ++intentos < 5) setTimeout(reintentar, 4000 * intentos);
+    };
+    reintentar();
+    return () => { vivo = false; };
   }, []);
 
   const limites = useCallback(() => {
