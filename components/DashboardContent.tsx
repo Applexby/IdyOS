@@ -9,7 +9,7 @@ import {
   FileText, TrendingUp, CheckCircle, Users, Target,
   ChevronLeft, ChevronRight, AlertTriangle, Plus,
   ArrowUpRight, ArrowDownRight, Clock, Bell, ChevronRight as ChevronR,
-  DollarSign, Square, CheckSquare, MessageCircle, Check, X, Copy,
+  DollarSign, Square, CheckSquare, MessageCircle, Check, X, Copy, FileDown,
 } from 'lucide-react';
 import type { Lead, AccionSeguimiento } from '@/types/crm';
 import { ESTADOS_ACTIVOS, etapaDe, tareaSeguimiento } from '@/types/crm';
@@ -20,6 +20,7 @@ import {
 import PanelSeguimiento from '@/components/dashboard/PanelSeguimiento';
 import PanelPago from '@/components/dashboard/PanelPago';
 import NuevoLeadModal from '@/components/crm/NuevoLeadModal';
+import ReporteModal from '@/components/reportes/ReporteModal';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const MESES_CORTO = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
@@ -320,6 +321,7 @@ export default function DashboardContent({ userName }: { userName: string }) {
   const [panelSeguimiento, setPanelSeguimiento] = useState<Lead | null>(null);
   const [panelPago, setPanelPago]               = useState<any | null>(null);
   const [showNuevoLead, setShowNuevoLead]        = useState(false);
+  const [showReporte, setShowReporte]            = useState(false);
 
   const esMesActual = periodo.ano === mesActual().ano && periodo.mes === mesActual().mes;
   const mesStr = `${periodo.ano}-${String(periodo.mes).padStart(2,'0')}`;
@@ -585,6 +587,11 @@ export default function DashboardContent({ userName }: { userName: string }) {
             {new Date().toLocaleDateString('es-PE', { weekday:'long', day:'numeric', month:'long', year:'numeric' })}
           </p>
         </div>
+        <div className="flex items-center gap-2">
+        <button onClick={() => setShowReporte(true)} title="Reporte de gestión en PDF para el área administrativa"
+          className="flex items-center gap-1.5 text-sm font-semibold bg-[#111] hover:bg-black text-white px-3 py-2 rounded-xl shadow-sm transition-colors">
+          <FileDown size={15} className="text-[#ffc500]" /> Reporte PDF
+        </button>
         <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-xl px-2 py-1.5 shadow-sm">
           <button onClick={() => setPeriodo(p => addMes(p.ano, p.mes, -1))} aria-label="Mes anterior"
             className="p-1 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
@@ -602,6 +609,7 @@ export default function DashboardContent({ userName }: { userName: string }) {
             <button onClick={() => setPeriodo(mesActual())}
               className="ml-1 text-[11px] text-[#ffc500] font-semibold hover:underline">Hoy</button>
           )}
+        </div>
         </div>
       </div>
 
@@ -1162,6 +1170,9 @@ export default function DashboardContent({ userName }: { userName: string }) {
           onClose={() => setShowNuevoLead(false)}
           onCreated={() => { setShowNuevoLead(false); cargar(); }}
         />
+      )}
+      {showReporte && (
+        <ReporteModal generadoPor={userName} mesInicial={mesStr} onClose={() => setShowReporte(false)} />
       )}
     </>
   );
